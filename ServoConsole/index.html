@@ -1,0 +1,711 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>整机舵机控制台</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172d2a;
+      --muted: #4f665e;
+      --paper: #f6f5ef;
+      --surface: #fffefa;
+      --border: #d9dfd5;
+      --teal: #006553;
+      font: 16px/1.5 "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; }
+    .wrap { width: min(100% - 40px, 1120px); margin: auto; }
+    header { border-bottom: 1px solid var(--border); background: var(--surface); }
+    .topbar { min-height: 72px; display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+    .brand, .connection { display: flex; align-items: center; gap: 12px; }
+    .brand { font-weight: 700; }
+    .mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; background: var(--teal); color: white; font: 700 24px/1 system-ui; }
+    .connection { font-size: 0.82rem; }
+    .status { display: flex; align-items: center; gap: 7px; color: var(--muted); white-space: nowrap; }
+    .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #a38455; }
+    .status.online::before { background: #148667; }
+    button { font: inherit; color: inherit; cursor: pointer; border-radius: 9px; }
+    button:disabled { cursor: default; }
+    button:focus-visible { outline: 3px solid #18816d; outline-offset: 3px; }
+    #connect { padding: 9px 15px; border: 1px solid var(--teal); color: white; background: var(--teal); font-weight: 700; white-space: nowrap; }
+    #connect.online { background: transparent; color: var(--teal); }
+    #connect:disabled { opacity: 0.65; }
+    main { padding: clamp(24px, 4vw, 52px) 0 30px; }
+    .intro { margin-bottom: 24px; display: flex; justify-content: space-between; align-items: flex-end; gap: 15px; }
+    h1 { font-size: clamp(2rem, 5vw, 3.15rem); line-height: 1.15; letter-spacing: -.045em; margin: 0 0 10px; }
+    p { margin: 0; }
+    .intro p, .meta, .context, .label { color: var(--muted); font-size: .88rem; }
+    .meta { white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .settings { display: flex; flex-wrap: wrap; gap: 12px 22px; align-items: center; margin-bottom: 16px; padding: 12px 16px; border: 1px solid var(--border); background: var(--surface); border-radius: 12px; }
+    .setting { display: flex; align-items: center; gap: 8px; font-size: .86rem; }
+    .setting label { font-weight: 700; }
+    .setting input, .setting select, .target { font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--border); border-radius: 7px; padding: 6px 9px; }
+    .setting input { width: 67px; }
+    .setting-unit { color: var(--muted); }
+    .batch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+    .batch button, .select-leg { padding: 6px 10px; border: 1px solid var(--border); background: var(--surface); font-size: .83rem; }
+    #send-targets, #stand-from-zero, #walk-once { background: var(--teal); color: white; border-color: var(--teal); }
+    #walk-once.walking { background: #852f1b; border-color: #852f1b; }
+    button:disabled { opacity: .55; }
+    .channels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .leg { border: 1px solid var(--border); background: var(--surface); border-radius: 16px; padding: 16px; }
+    .leg.active { border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); }
+    .leg-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+    h2 { margin: 0; font-size: 1.2rem; }
+    .select-leg[aria-pressed="true"] { background: #e2efe8; color: var(--teal); border-color: #a0c5b9; }
+    .joint { --accent: var(--teal); --light: #e2efe8; display: grid; grid-template-columns: minmax(48px, 1fr) 52px auto 62px; align-items: center; column-gap: clamp(5px, 1vw, 12px); padding: 10px 0; border-top: 1px solid var(--border); }
+    .joint[data-joint="1"] { --accent: #83500e; --light: #f6ebd6; }
+    .joint[data-joint="2"] { --accent: #405180; --light: #e8edf7; }
+    .joint-name, .joint-port { display: block; }
+    .joint-name { font-weight: 700; font-size: .88rem; }
+    .joint-port, .field-label, .reference { color: var(--muted); font-size: .72rem; }
+    .field-label { display: block; }
+    output { color: var(--accent); font-size: 1.34rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .actions { display: grid; grid-template-columns: repeat(3, minmax(30px, 1fr)); gap: 4px; }
+    .actions button { min-height: 35px; padding: 2px 4px; border: 1px solid var(--border); background: var(--paper); font-size: .8rem; }
+    .actions button:hover:not(:disabled), .actions button.pressed { background: var(--light); border-color: var(--accent); }
+    .target { width: 100%; padding: 2px 4px; font-size: .9rem; }
+    .reference { color: var(--accent); background: transparent; border: 0; padding: 2px 0; white-space: nowrap; }
+    .feedback { min-height: 54px; margin-top: 16px; display: flex; align-items: center; padding: 12px 16px; border: 1px solid var(--border); border-radius: 12px; color: var(--muted); font-size: .86rem; }
+    .feedback.error { color: #852f1b; border-color: #d9ae9d; background: #fff3eb; }
+    .context { margin-top: 16px; font-size: .8rem; }
+    @media (max-width: 850px) {
+      .channels { grid-template-columns: minmax(0, 1fr); }
+      .batch { margin-left: 0; }
+    }
+    @media (max-width: 620px) {
+      .wrap { width: calc(100% - 28px); }
+      .leg { padding: 12px; }
+      .intro { align-items: flex-start; flex-direction: column; }
+      .brand { font-size: .85rem; gap: 7px; }
+      .mark { width: 29px; height: 29px; }
+      .topbar { gap: 7px; }
+      .connection { gap: 7px; }
+      #connect { padding: 7px 8px; }
+    }
+  </style>
+</head>
+<body>
+<header>
+  <div class="wrap topbar">
+    <div class="brand"><span class="mark" aria-hidden="true">∿</span>四足机器人</div>
+    <div class="connection">
+      <span class="status" id="serial-status">未连接</span>
+      <button id="connect" type="button" disabled>连接 UNO</button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <div class="intro">
+    <div><h1>整机舵机控制台</h1><p>选中一条腿后，用 A / D 调小腿，← / → 调大腿，Q / E 调肩关节。</p></div>
+    <div class="meta" id="serial-info">UNO R3 · COM6 · 9600</div>
+  </div>
+  <section class="settings" aria-label="微调设置">
+    <div class="setting">
+      <label for="step">每步角度</label>
+      <input id="step" type="number" min="1" max="30" step="1" value="5" inputmode="numeric">
+      <span class="setting-unit">° / 步</span>
+    </div>
+    <div class="setting">
+      <label for="rate">连按速度</label>
+      <select id="rate">
+        <option value="1">1 步/秒</option>
+        <option value="2">2 步/秒</option>
+        <option value="4" selected>4 步/秒</option>
+        <option value="6">6 步/秒</option>
+        <option value="8">8 步/秒</option>
+      </select>
+    </div>
+    <div class="setting">
+      <label for="walk-lift">抬脚高度</label>
+      <select id="walk-lift" disabled>
+        <option value="10">10 mm</option>
+        <option value="20">20 mm</option>
+        <option value="30">30 mm</option>
+        <option value="35" selected>35 mm</option>
+      </select>
+    </div>
+    <div class="batch">
+      <button id="fill-pose" type="button" disabled>填入整机参考角</button>
+      <button id="send-targets" type="submit" form="targets" disabled>下发目标</button>
+      <button id="stand-from-zero" type="button" aria-describedby="stand-hint" disabled>从零位站立</button>
+      <button id="walk-once" type="button" aria-describedby="stand-hint" disabled>开始 Walk</button>
+    </div>
+  </section>
+  <form id="targets" class="channels" aria-label="舵机目标角"></form>
+  <div class="feedback" id="feedback" role="status" aria-live="polite">正在读取串口状态…</div>
+  <p class="context" id="stand-hint">从零位站立后可启动 Walk（60 mm 步距，2.5 秒/轮）。暂停时保持当前指令角。</p>
+  <p class="context">目标角范围 10–160°。</p>
+</main>
+<template id="leg-template">
+  <section class="leg">
+    <div class="leg-head"><h2></h2><button class="select-leg" type="button"></button></div>
+  </section>
+</template>
+<template id="channel-template">
+  <div class="joint">
+    <div><span class="joint-name"></span><span class="joint-port"></span></div>
+    <div>
+      <span class="field-label">指令角</span>
+      <output aria-label="指令角度">—</output>
+    </div>
+    <div class="actions">
+      <button type="button" data-direction="-1" disabled></button>
+      <button type="button" data-direction="0" disabled>90°</button>
+      <button type="button" data-direction="1" disabled></button>
+    </div>
+    <div>
+      <label class="field-label">目标角<input class="target" type="number" min="10" max="160" step="1" inputmode="numeric"></label>
+      <button class="reference" type="button"></button>
+    </div>
+  </div>
+</template>
+<!-- Regenerate with python -m quad_sim.walk --controller ../ServoConsole/index.html. -->
+<script type="application/json" id="walk-trajectory">
+{"channels": [11, 10, 9, 14, 13, 12, 3, 2, 1, 6, 5, 4], "swing": [-1, -1, -1, 0, 0, 0, 0, -1, -1, 3, 3, 3, 3, -1, -1, 1, 1, 1, 1, -1, -1, -1, 2, 2, 2, -1],
+  "liftHeights": {
+    "10": {"frameMs": 100, "frames": [
+      [102, 135, 120, 88, 58, 70, 83, 110, 122, 87, 60, 83],
+      [102, 135, 120, 88, 57, 70, 83, 110, 121, 87, 59, 83],
+      [102, 136, 120, 88, 56, 70, 83, 111, 121, 87, 59, 83],
+      [102, 136, 118, 88, 56, 70, 83, 112, 121, 87, 58, 83],
+      [102, 135, 112, 88, 55, 70, 83, 113, 120, 87, 57, 83],
+      [102, 130, 113, 88, 54, 70, 83, 113, 120, 87, 57, 83],
+      [102, 124, 117, 88, 54, 70, 83, 114, 120, 87, 56, 83],
+      [100, 126, 115, 86, 54, 68, 85, 116, 117, 89, 56, 82],
+      [94, 129, 110, 80, 57, 62, 91, 119, 111, 95, 58, 76],
+      [93, 130, 109, 79, 57, 60, 92, 121, 110, 96, 59, 75],
+      [93, 131, 109, 79, 57, 60, 92, 121, 110, 96, 60, 80],
+      [93, 132, 109, 79, 56, 60, 92, 122, 110, 96, 66, 79],
+      [93, 132, 109, 79, 56, 59, 92, 123, 110, 96, 72, 73],
+      [93, 133, 109, 79, 55, 59, 92, 123, 110, 96, 73, 72],
+      [93, 133, 109, 79, 55, 59, 92, 124, 110, 96, 72, 72],
+      [93, 134, 109, 79, 54, 59, 92, 125, 110, 96, 71, 72],
+      [93, 135, 109, 79, 54, 64, 92, 125, 110, 96, 71, 73],
+      [93, 135, 109, 79, 57, 68, 92, 126, 110, 96, 70, 73],
+      [93, 136, 109, 79, 64, 64, 92, 127, 110, 96, 69, 73],
+      [93, 136, 109, 79, 66, 62, 92, 127, 110, 96, 68, 74],
+      [98, 135, 114, 84, 63, 67, 87, 126, 114, 91, 65, 79],
+      [102, 133, 119, 88, 60, 70, 83, 124, 119, 87, 63, 83],
+      [102, 133, 119, 88, 60, 70, 83, 124, 115, 87, 62, 83],
+      [102, 134, 119, 88, 59, 70, 83, 121, 112, 87, 61, 83],
+      [102, 134, 119, 88, 58, 70, 83, 114, 117, 87, 61, 83],
+      [102, 135, 120, 88, 58, 70, 83, 110, 122, 87, 60, 83]
+    ]},
+    "20": {"frameMs": 100, "frames": [
+      [102, 135, 120, 88, 58, 70, 83, 110, 122, 87, 60, 83],
+      [102, 135, 120, 88, 57, 70, 83, 110, 121, 87, 59, 83],
+      [102, 136, 120, 88, 56, 70, 83, 111, 121, 87, 59, 83],
+      [102, 137, 116, 88, 56, 70, 83, 112, 121, 87, 58, 83],
+      [103, 139, 106, 88, 55, 70, 83, 113, 120, 87, 57, 83],
+      [103, 132, 108, 88, 54, 70, 83, 113, 120, 87, 57, 83],
+      [102, 124, 117, 88, 54, 70, 83, 114, 120, 87, 56, 83],
+      [100, 126, 115, 86, 54, 68, 85, 116, 117, 89, 56, 82],
+      [94, 129, 110, 80, 57, 62, 91, 119, 111, 95, 58, 76],
+      [93, 130, 109, 79, 57, 60, 92, 121, 110, 96, 58, 76],
+      [93, 131, 109, 79, 57, 60, 92, 121, 110, 97, 57, 85],
+      [93, 132, 109, 79, 56, 60, 92, 122, 110, 97, 63, 85],
+      [93, 132, 109, 79, 56, 59, 92, 123, 110, 96, 72, 74],
+      [93, 133, 109, 79, 55, 59, 92, 123, 110, 96, 73, 72],
+      [93, 133, 109, 79, 55, 59, 92, 124, 110, 96, 72, 72],
+      [93, 134, 109, 79, 54, 59, 92, 125, 110, 96, 71, 72],
+      [93, 135, 109, 78, 51, 69, 92, 125, 110, 96, 71, 73],
+      [93, 135, 109, 78, 54, 74, 92, 126, 110, 96, 70, 73],
+      [93, 136, 109, 79, 63, 66, 92, 127, 110, 96, 69, 73],
+      [93, 136, 109, 79, 66, 62, 92, 127, 110, 96, 68, 74],
+      [98, 135, 114, 84, 63, 67, 87, 126, 114, 91, 65, 79],
+      [102, 133, 119, 88, 60, 70, 83, 124, 119, 87, 63, 83],
+      [102, 133, 119, 88, 60, 70, 83, 126, 112, 87, 62, 83],
+      [102, 134, 119, 88, 59, 70, 82, 124, 106, 87, 61, 83],
+      [102, 134, 119, 88, 58, 70, 82, 115, 113, 87, 61, 83],
+      [102, 135, 120, 88, 58, 70, 83, 110, 122, 87, 60, 83]
+    ]},
+    "30": {"frameMs": 100, "frames": [
+      [102, 135, 120, 88, 58, 70, 83, 110, 122, 87, 60, 83],
+      [102, 135, 120, 88, 57, 70, 83, 110, 121, 87, 59, 83],
+      [102, 136, 120, 88, 56, 70, 83, 111, 121, 87, 59, 83],
+      [102, 138, 115, 88, 56, 70, 83, 112, 121, 87, 58, 83],
+      [103, 142, 100, 88, 55, 70, 83, 113, 120, 87, 57, 83],
+      [103, 134, 103, 88, 54, 70, 83, 113, 120, 87, 57, 83],
+      [102, 124, 117, 88, 54, 70, 83, 114, 120, 87, 56, 83],
+      [100, 126, 115, 86, 54, 68, 85, 116, 117, 89, 56, 82],
+      [94, 129, 110, 80, 57, 62, 91, 119, 111, 95, 58, 76],
+      [93, 130, 109, 79, 57, 60, 92, 121, 110, 96, 58, 76],
+      [93, 131, 109, 79, 57, 60, 92, 121, 110, 97, 55, 91],
+      [93, 132, 109, 79, 56, 60, 92, 122, 110, 97, 61, 91],
+      [93, 132, 109, 79, 56, 59, 92, 123, 110, 96, 71, 75],
+      [93, 133, 109, 79, 55, 59, 92, 123, 110, 96, 73, 72],
+      [93, 133, 109, 79, 55, 59, 92, 124, 110, 96, 72, 72],
+      [93, 134, 109, 79, 54, 59, 92, 125, 110, 96, 71, 72],
+      [93, 135, 109, 78, 49, 73, 92, 125, 110, 96, 71, 73],
+      [93, 135, 109, 78, 51, 80, 92, 126, 110, 96, 70, 73],
+      [93, 136, 109, 79, 62, 68, 92, 127, 110, 96, 69, 73],
+      [93, 136, 109, 79, 66, 62, 92, 127, 110, 96, 68, 74],
+      [98, 135, 114, 84, 63, 67, 87, 126, 114, 91, 65, 79],
+      [102, 133, 119, 88, 60, 70, 83, 124, 119, 87, 63, 83],
+      [102, 133, 119, 88, 60, 70, 82, 127, 109, 87, 62, 83],
+      [102, 134, 119, 88, 59, 70, 82, 127, 100, 87, 61, 83],
+      [102, 134, 119, 88, 58, 70, 82, 117, 110, 87, 61, 83],
+      [102, 135, 120, 88, 58, 70, 83, 110, 122, 87, 60, 83]
+    ]},
+    "35": {"frameMs": 100, "frames": [
+      [102, 135, 120, 88, 58, 70, 83, 110, 122, 87, 60, 83],
+      [102, 135, 120, 88, 57, 70, 83, 110, 121, 87, 59, 83],
+      [102, 136, 120, 88, 56, 70, 83, 111, 121, 87, 59, 83],
+      [102, 139, 114, 88, 56, 70, 83, 112, 121, 87, 58, 83],
+      [103, 143, 97, 88, 55, 70, 83, 113, 120, 87, 57, 83],
+      [103, 135, 101, 88, 54, 70, 83, 113, 120, 87, 57, 83],
+      [102, 125, 117, 88, 54, 70, 83, 114, 120, 87, 56, 83],
+      [100, 126, 115, 86, 54, 68, 85, 116, 117, 89, 56, 82],
+      [94, 129, 110, 80, 57, 62, 91, 119, 111, 95, 58, 76],
+      [93, 130, 109, 79, 57, 60, 92, 121, 110, 96, 58, 77],
+      [93, 131, 109, 79, 57, 60, 92, 121, 110, 97, 54, 93],
+      [93, 132, 109, 79, 56, 60, 92, 122, 110, 97, 60, 93],
+      [93, 132, 109, 79, 56, 59, 92, 123, 110, 96, 71, 76],
+      [93, 133, 109, 79, 55, 59, 92, 123, 110, 96, 73, 72],
+      [93, 133, 109, 79, 55, 59, 92, 124, 110, 96, 72, 72],
+      [93, 134, 109, 79, 54, 59, 92, 125, 110, 96, 71, 72],
+      [93, 135, 109, 78, 48, 75, 92, 125, 110, 96, 71, 73],
+      [93, 135, 109, 77, 49, 83, 92, 126, 110, 96, 70, 73],
+      [93, 136, 109, 78, 61, 69, 92, 127, 110, 96, 69, 73],
+      [93, 136, 109, 79, 66, 62, 92, 127, 110, 96, 68, 74],
+      [98, 135, 114, 84, 63, 67, 87, 126, 114, 91, 65, 79],
+      [102, 133, 119, 88, 60, 70, 83, 124, 119, 87, 63, 83],
+      [102, 133, 119, 88, 60, 70, 82, 128, 108, 87, 62, 83],
+      [102, 134, 119, 88, 59, 70, 81, 128, 97, 87, 61, 83],
+      [102, 134, 119, 88, 58, 70, 82, 117, 108, 87, 61, 83],
+      [102, 135, 120, 88, 58, 70, 83, 110, 122, 87, 60, 83]
+    ]}
+  }
+}
+</script>
+<script>
+  const connect = document.querySelector('#connect');
+  const serialStatus = document.querySelector('#serial-status');
+  const serialInfo = document.querySelector('#serial-info');
+  const feedback = document.querySelector('#feedback');
+  const legTemplate = document.querySelector('#leg-template');
+  const jointTemplate = document.querySelector('#channel-template');
+  const channels = document.querySelector('.channels');
+  const fillPose = document.querySelector('#fill-pose');
+  const sendTargets = document.querySelector('#send-targets');
+  const standFromZero = document.querySelector('#stand-from-zero');
+  const walkButton = document.querySelector('#walk-once');
+  const walkLift = document.querySelector('#walk-lift');
+  const walk = JSON.parse(document.querySelector('#walk-trajectory').textContent);
+  const walkLegNames = ['左前', '右前', '左后', '右后'];
+  // All lift heights begin in the same four-foot support pose.
+  const standingAngles = Object.fromEntries(walk.channels.map((channel, index) =>
+    [channel, walk.liftHeights[walkLift.value].frames[0][index]]));
+  const standFrames = 24;
+  const standFrameDelay = 100;
+  const legCards = [];
+  const cardByChannel = new Map();
+  const controls = new Map();
+  const stepInput = document.querySelector('#step');
+  const rateInput = document.querySelector('#rate');
+  const heldKeys = new Map();
+  const pending = [];
+  const joints = [
+    { name: '小腿', decrease: ['KeyA', 'A'], increase: ['KeyD', 'D'] },
+    { name: '大腿', decrease: ['ArrowLeft', '←'], increase: ['ArrowRight', '→'] },
+    { name: '肩关节', decrease: ['KeyQ', 'Q'], increase: ['KeyE', 'E'] },
+  ];
+  let state = { connected: false, angles: {}, range: [10, 160], step_range: [1, 30] };
+  let selectedLeg;
+  let step = 5;
+  let rate = 4;
+  try {
+    const savedStep = Number(localStorage.getItem('servo-step'));
+    const savedRate = localStorage.getItem('servo-rate');
+    if (Number.isInteger(savedStep) && savedStep >= 1 && savedStep <= 30) step = savedStep;
+    if ([...rateInput.options].some(option => option.value === savedRate)) rate = Number(savedRate);
+  } catch {
+    // The controls are still usable if the browser blocks local storage.
+  }
+  stepInput.value = step;
+  rateInput.value = rate;
+
+  function saveSetting(key, value) {
+    try { localStorage.setItem(key, value); } catch {}
+  }
+
+  stepInput.addEventListener('change', () => {
+    const [minimum, maximum] = state.step_range;
+    const value = stepInput.valueAsNumber;
+    if (Number.isFinite(value)) step = Math.max(minimum, Math.min(maximum, Math.round(value)));
+    stepInput.value = step;
+    saveSetting('servo-step', step);
+    render();
+  });
+
+  rateInput.addEventListener('change', () => {
+    rate = Number(rateInput.value);
+    saveSetting('servo-rate', rate);
+  });
+  let connecting = true;
+  let sending = false;
+  let sendingTargets = false;
+  let walking = false;
+  let pauseWalk = false;
+  let walkProgress = null;
+
+  function selectLeg(leg) {
+    clearHeldKeys();
+    selectedLeg = leg;
+    controls.clear();
+    for (const [code, control] of leg.shortcuts) controls.set(code, control);
+    render();
+  }
+
+  function buildLegs(legs) {
+    for (const { name, joints: entries } of legs) {
+      const section = legTemplate.content.firstElementChild.cloneNode(true);
+      const select = section.querySelector('.select-leg');
+      const leg = { section, select, shortcuts: new Map() };
+      legCards.push(leg);
+      section.querySelector('h2').textContent = name;
+      select.setAttribute('aria-label', '切换快捷键到' + name);
+      select.addEventListener('click', () => selectLeg(leg));
+
+      entries.forEach(([channel, referenceAngle], index) => {
+        const joint = joints[index];
+        const card = jointTemplate.content.firstElementChild.cloneNode(true);
+        card.dataset.channel = channel;
+        card.dataset.joint = index;
+        card.querySelector('.joint-name').textContent = joint.name;
+        card.querySelector('.joint-port').textContent = 'S' + channel;
+        card.querySelector('output').setAttribute('aria-label', 'S' + channel + ' 指令角度');
+
+        const target = card.querySelector('.target');
+        target.setAttribute('aria-label', 'S' + channel + ' 目标角');
+        const reference = card.querySelector('.reference');
+        reference.textContent = '参考 ' + referenceAngle + '°';
+        reference.addEventListener('click', () => { target.value = referenceAngle; });
+
+        const buttons = [...card.querySelectorAll('[data-direction]')];
+        const [decrease, center, increase] = buttons;
+        for (const [button, [code, label], direction] of [
+          [decrease, joint.decrease, -1], [increase, joint.increase, 1],
+        ]) {
+          button.dataset.keyLabel = label;
+          leg.shortcuts.set(code, { button, channel, direction });
+        }
+        center.setAttribute('aria-label', 'S' + channel + ' 回到 90°');
+        for (const button of buttons) {
+          button.addEventListener('click', () => enqueue(channel, Number(button.dataset.direction)));
+        }
+        cardByChannel.set(channel, { card, target, referenceAngle, buttons });
+        section.append(card);
+      });
+
+      channels.append(section);
+    }
+    if (legCards.length) selectLeg(legCards[0]);
+  }
+
+  async function request(action, payload) {
+    const options = payload === undefined ? {} : {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+    };
+    const response = await fetch('/api/' + action, options);
+    const data = await response.json();
+    if (!response.ok) {
+      if ('connected' in data) state = data;
+      throw new Error(data.error || '控制台请求失败。');
+    }
+    return data;
+  }
+
+  function note(message, error = false) {
+    feedback.textContent = message;
+    feedback.classList.toggle('error', error);
+  }
+
+  function isAtMechanicalZero(status) {
+    const joints = status.legs?.flatMap(leg => leg.joints) ?? [];
+    return status.connected && joints.length === Object.keys(standingAngles).length &&
+      joints.every(([channel, zeroAngle]) => Object.hasOwn(standingAngles, channel) && status.angles[channel] === zeroAngle);
+  }
+
+  function isStanding(status) {
+    return status.connected && Object.entries(standingAngles)
+      .every(([channel, angle]) => status.angles[channel] === angle);
+  }
+
+  function isAtWalkPosition(status) {
+    if (!status.walk_ready) return false;
+    if (!walkProgress) return isStanding(status);
+    const { trajectory, nextFrame } = walkProgress;
+    const previous = trajectory.frames[nextFrame - 1];
+    return status.connected && walk.channels.every((channel, index) => status.angles[channel] === previous[index]);
+  }
+
+  function render() {
+    const busy = connecting || sending || sendingTargets;
+    if (!busy && walkProgress && !isAtWalkPosition(state)) walkProgress = null;
+    connect.disabled = busy;
+    connect.textContent = connecting ? '请稍候…' : state.connected ? '断开' : '连接 UNO';
+    serialStatus.textContent = state.connected ? '已连接' : '未连接';
+    serialStatus.classList.toggle('online', state.connected);
+    connect.classList.toggle('online', state.connected);
+    if (state.port) serialInfo.textContent = 'UNO R3 · ' + state.port +
+      (state.connected ? ' · ' + state.baud : '');
+    walkButton.title = state.connected && !state.walk_ready ? 'Walk 需要新版 UNO 固件' : '';
+    fillPose.disabled = busy || !cardByChannel.size;
+    sendTargets.disabled = busy || !state.connected || !cardByChannel.size;
+    standFromZero.disabled = busy || !isAtMechanicalZero(state);
+    walkLift.disabled = busy || walkProgress !== null;
+    walkButton.disabled = walking ? pauseWalk : busy || !isAtWalkPosition(state);
+    walkButton.textContent = walking ? (pauseWalk ? '正在暂停…' : '暂停 Walk') :
+      (walkProgress ? '继续 Walk' : '开始 Walk');
+    walkButton.classList.toggle('walking', walking);
+    for (const leg of legCards) {
+      const active = leg === selectedLeg;
+      leg.section.classList.toggle('active', active);
+      leg.select.setAttribute('aria-pressed', active);
+      leg.select.textContent = active ? '快捷键已选中' : '选用快捷键';
+    }
+    for (const [channel, { card, target, buttons }] of cardByChannel) {
+      const angle = state.angles[channel];
+      const [minimum, maximum] = state.range;
+      card.querySelector('output').textContent = angle == null ? '—' : angle + '°';
+      target.min = minimum;
+      target.max = maximum;
+      for (const button of buttons) {
+        button.disabled = !state.connected || connecting || sendingTargets;
+        const direction = Number(button.dataset.direction);
+        if (direction) {
+          const sign = direction < 0 ? '−' : '+';
+          button.textContent = sign + step + '°';
+          button.setAttribute('aria-label', 'S' + channel + ' ' + sign + step + '°');
+          button.title = '快捷键 ' + button.dataset.keyLabel;
+        }
+      }
+    }
+  }
+
+  async function enqueue(channel, direction, repeatKey = null) {
+    if (!state.connected || connecting || sendingTargets || pending.length >= 8) return;
+    if (repeatKey && pending.some(command => command.repeatKey === repeatKey)) return;
+    pending.push({ channel, direction, step, repeatKey });
+    if (sending) return;
+    sending = true;
+    render();
+    try {
+      while (pending.length && state.connected && !connecting) {
+        const command = pending.shift();
+        state = await request('move', {
+          channel: command.channel, direction: command.direction, step: command.step,
+        });
+        render();
+        note('S' + command.channel + ' 指令角度 ' + state.angles[command.channel] + '°');
+      }
+    } catch (error) {
+      clearHeldKeys();
+      note(error.message, true);
+    } finally {
+      sending = false;
+      render();
+    }
+  }
+
+  fillPose.addEventListener('click', () => {
+    for (const { target, referenceAngle } of cardByChannel.values()) target.value = referenceAngle;
+    note('已填入 12 路参考角。');
+  });
+
+  standFromZero.addEventListener('click', async () => {
+    if (connecting || sending || sendingTargets || !isAtMechanicalZero(state)) return;
+    clearHeldKeys();
+    sendingTargets = true;
+    render();
+    try {
+      const latest = await request('status');
+      state = latest;
+      if (!isAtMechanicalZero(latest)) {
+        note('请连接 UNO，并将 12 路指令角设到机械零位。', true);
+        return;
+      }
+      const startAngles = latest.angles;
+      for (let frame = 1; frame <= standFrames; frame++) {
+        const progress = frame / standFrames;
+        const fraction = progress * progress * (3 - 2 * progress);
+        const targets = Object.fromEntries(Object.entries(standingAngles).map(([channel, goal]) => {
+          const start = startAngles[channel];
+          return [channel, Math.round(start + fraction * (goal - start))];
+        }));
+        state = await request('targets', targets);
+        note('正在过渡到站姿 ' + frame + ' / ' + standFrames);
+        render();
+        if (frame < standFrames) await new Promise(resolve => setTimeout(resolve, standFrameDelay));
+      }
+      note('站姿指令已下发。');
+    } catch (error) {
+      note('站姿过渡已停止。' + error.message, true);
+    } finally {
+      sendingTargets = false;
+      render();
+    }
+  });
+
+  walkButton.addEventListener('click', async () => {
+    if (walking) {
+      pauseWalk = true;
+      render();
+      return;
+    }
+    if (connecting || sending || sendingTargets || !isAtWalkPosition(state)) return;
+
+    clearHeldKeys();
+    walking = true;
+    pauseWalk = false;
+    sendingTargets = true;
+    render();
+    try {
+      state = await request('status');
+      if (!isAtWalkPosition(state)) {
+        walkProgress = null;
+        note('指令角已变化，请从站姿重新开始。', true);
+        return;
+      }
+      if (pauseWalk) {
+        note('Walk 已暂停，保持当前指令角。');
+        return;
+      }
+      walkProgress ??= { trajectory: walk.liftHeights[walkLift.value], nextFrame: 1 };
+      const { trajectory } = walkProgress;
+      let nextFrameAt = performance.now();
+      while (!pauseWalk) {
+        const frame = walkProgress.nextFrame;
+        const angles = trajectory.frames[frame];
+        const targets = Object.fromEntries(walk.channels.map((channel, index) => [channel, angles[index]]));
+        state = await request('targets', targets);
+        // The last frame and the first frame are both the standing pose.
+        walkProgress.nextFrame = frame + 1 < trajectory.frames.length ? frame + 1 : 1;
+        if (!pauseWalk) {
+          const leg = walkLegNames[walk.swing[frame]];
+          note(leg ? 'Walk · ' + leg + '腿抬脚' : 'Walk · 四脚支撑');
+        }
+        render();
+        const now = performance.now();
+        nextFrameAt = Math.max(nextFrameAt + trajectory.frameMs, now);
+        const delay = nextFrameAt - now;
+        if (!pauseWalk && delay > 0) await new Promise(resolve => setTimeout(resolve, delay));
+      }
+      note('Walk 已暂停，保持最后下发的指令角。');
+    } catch (error) {
+      walkProgress = null;
+      note('Walk 已中止。' + error.message, true);
+    } finally {
+      walking = false;
+      pauseWalk = false;
+      sendingTargets = false;
+      render();
+    }
+  });
+
+  channels.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (sendTargets.disabled) return;
+    const targets = Object.fromEntries([...cardByChannel]
+      .filter(([, { target }]) => target.value !== '')
+      .map(([channel, { target }]) => [channel, target.valueAsNumber]));
+    if (!Object.keys(targets).length) {
+      note('请至少填写一个目标角。', true);
+      return;
+    }
+
+    clearHeldKeys();
+    sendingTargets = true;
+    render();
+    try {
+      state = await request('targets', targets);
+      note('已下发 ' + Object.keys(targets).length + ' 路目标角。');
+    } catch (error) {
+      note(error.message, true);
+    } finally {
+      clearHeldKeys();
+      sendingTargets = false;
+      render();
+    }
+  });
+
+  connect.addEventListener('click', async () => {
+    clearHeldKeys();
+    connecting = true;
+    const action = state.connected ? 'disconnect' : 'connect';
+    render();
+    try {
+      state = await request(action, {});
+      note(state.connected ? '已连接 UNO。请在此页面按键控制舵机。' : '串口已断开。');
+    } catch (error) {
+      note(error.message, true);
+    } finally {
+      connecting = false;
+      render();
+    }
+  });
+
+  function releaseKey(code) {
+    if (!heldKeys.has(code)) return;
+    clearTimeout(heldKeys.get(code));
+    heldKeys.delete(code);
+    controls.get(code).button.classList.remove('pressed');
+    const queuedRepeat = pending.findIndex(command => command.repeatKey === code);
+    if (queuedRepeat >= 0) pending.splice(queuedRepeat, 1);
+  }
+
+  function clearHeldKeys() {
+    for (const code of heldKeys.keys()) releaseKey(code);
+    pending.length = 0;
+  }
+
+  document.addEventListener('keydown', event => {
+    const { code, target } = event;
+    const control = controls.get(code);
+    if (!control || control.button.disabled || event.ctrlKey || event.altKey || event.metaKey ||
+        target instanceof Element && target.closest('input, select, textarea, [contenteditable]')) return;
+    event.preventDefault();
+    if (event.repeat || heldKeys.has(code)) return;
+    const { button, channel, direction } = control;
+    button.classList.add('pressed');
+    const repeat = () => {
+      if (!heldKeys.has(code) || button.disabled || document.hidden) return;
+      const angle = state.angles[channel];
+      const limit = state.range[direction < 0 ? 0 : 1];
+      if (angle !== limit) enqueue(channel, direction, code);
+      heldKeys.set(code, setTimeout(repeat, 1000 / rate));
+    };
+    heldKeys.set(code, setTimeout(repeat, Math.max(300, 1000 / rate)));
+    enqueue(channel, direction);
+  });
+
+  document.addEventListener('keyup', event => releaseKey(event.code));
+  window.addEventListener('blur', clearHeldKeys);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearHeldKeys();
+  });
+
+  request('status').then(status => {
+    state = status;
+    if (!Array.isArray(status.legs)) {
+      note('这个端口正在运行旧版控制台。请打开 12 路控制台。', true);
+      return;
+    }
+    buildLegs(status.legs);
+    note(state.connected ? '已连接 UNO。请在此页面按键控制舵机。' : '点击「连接 UNO」开始调试。');
+  }).catch(error => note(error.message, true)).finally(() => {
+    connecting = false;
+    render();
+  });
+</script>
+</body>
+</html>
+

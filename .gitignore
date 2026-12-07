@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.env
+.env.local
+~$*
+Thumbs.db
+/.vs/
+/四组机器狗项目代码.zip
